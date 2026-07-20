@@ -7,6 +7,7 @@ from pathlib import Path
 import joblib
 import pandas as pd
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 
 from api.schemas import LoanApplication, PredictionResponse
 from src import cost as cost_mod
@@ -51,6 +52,15 @@ app = FastAPI(
     description="Calibrated default-probability prediction with a cost-based accept/reject decision.",
     version="1.0.0",
     lifespan=lifespan,
+)
+
+# Public read-only demo endpoint, no auth/cookies/sensitive data -- open CORS
+# is fine here and avoids hardcoding the portfolio site's domain.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
 )
 
 
