@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+mlruns/
+mlartifacts/
+mlflow.db
+*.egg-info/
+.env
+
+# raw data is fetched via src/fetch_data.py, not committed
+data/raw/*
+!data/raw/.gitkeep
+
+# regenerable via notebooks/02_model_and_cost_eval.ipynb or src/train.py
+models/*.joblib
+models/model_metadata.json
+data/processed/test_split.csv
