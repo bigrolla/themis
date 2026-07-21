@@ -1,12 +1,12 @@
 # Themis
 
-**A credit default model that optimizes for dollars, not accuracy — with calibrated probabilities, an honest fairness audit, and a full MLOps wrapper (MLflow, FastAPI, Docker, drift monitoring).**
+**A credit default model that optimizes for dollars, not accuracy.** Calibrated probabilities, an honest fairness audit, and a full MLOps wrapper (MLflow, FastAPI, Docker, drift monitoring).
 
 ## The problem
 
-A bank issuing revolving credit makes a binary call on every applicant: approve or reject. Get it wrong in one direction (approve a future defaulter) and the bank eats the loss on the credit line. Get it wrong in the other (reject a good applicant) and the bank forgoes the interest margin it would have earned. Those two mistakes are **not equally expensive** — under the cost model used here, a false negative costs roughly **14x** a false positive — so a model tuned for accuracy or F1 is optimizing the wrong thing entirely. Themis treats this as a cost-minimization problem from the ground up: an asymmetric dollar cost matrix drives the decision threshold, not a 0.5 cutoff or an F1 sweep.
+A bank makes one call per applicant: approve or reject. Approve a future defaulter and the bank eats the loss on the credit line. Reject a good applicant and the bank loses the interest margin it would have earned. These mistakes are not equally expensive. Under the cost model used here, a false negative costs roughly **14x** a false positive. A model tuned for accuracy or F1 is optimizing the wrong thing. Themis treats this as a cost-minimization problem: an asymmetric dollar cost matrix drives the decision threshold, not a 0.5 cutoff.
 
-Dataset: [UCI Default of Credit Card Clients](https://archive.ics.uci.edu/dataset/350/default+of+credit+card+clients) (30,000 accounts, Taiwan, 2005) — chosen over Lending Club for a single reproducible CSV, no API key, and a data-generating process that's already framed as a clean fixed-horizon prediction problem. Full reasoning in [`notebooks/01_eda.ipynb`](notebooks/01_eda.ipynb).
+Dataset: [UCI Default of Credit Card Clients](https://archive.ics.uci.edu/dataset/350/default+of+credit+card+clients), 30,000 accounts from Taiwan, 2005. Picked over Lending Club for a clean, single reproducible CSV with no API key and a data-generating process already framed as a fixed-horizon prediction problem. Full reasoning in [`notebooks/01_eda.ipynb`](notebooks/01_eda.ipynb).
 
 ## Results: baseline vs. main model
 
@@ -15,9 +15,9 @@ Dataset: [UCI Default of Credit Card Clients](https://archive.ics.uci.edu/datase
 | Logistic Regression (baseline) | 0.755 | 0.527 | 0.139 | 81.6% | 26.6% | 90,656,000 | 40,650,500 | 50,005,500 |
 | **XGBoost (main)** | **0.773** | **0.553** | **0.136** | 81.6% | 35.0% | 91,908,500 | **37,905,500** | **54,003,000** |
 
-Cost-optimal threshold for both models: **~0.065** (predicted default probability), against a closed-form optimum of **0.0667** — derived below, not grid-searched blind. On the held-out test set (5,993 accounts) that's roughly **NT$290,000 saved per 1,000 loans** (~US$9,350 at an illustrative 31:1 rate) moving from a naive 0.5 threshold to the cost-optimal one, for the XGBoost model.
+Cost-optimal threshold for both models: **~0.065**, close to the closed-form optimum of **0.0667** derived below. On the held-out test set (5,993 accounts), moving from a naive 0.5 threshold to the cost-optimal one saves roughly **NT$290,000 per 1,000 loans** for the XGBoost model (~US$9,350 at an illustrative 31:1 rate).
 
-**Read the accuracy column carefully — it's supposed to look bad.** At the cost-optimal threshold, accuracy *drops* to 35% because the model is declining almost anyone with more than a ~6.7% predicted default probability. That's correct, not a bug: since a missed defaulter costs ~14x a wrongly-rejected good applicant, the cost-minimizing policy is deliberately conservative. This is the central argument of the project — optimizing the business metric and optimizing accuracy point in opposite directions here.
+**The accuracy column is supposed to look bad.** At the cost-optimal threshold, accuracy drops to 35% because the model declines almost anyone with more than a ~6.7% predicted default probability. That's correct, not a bug. A missed defaulter costs ~14x a wrongly-rejected good applicant, so the cost-minimizing policy is deliberately conservative. Optimizing the business metric and optimizing accuracy point in opposite directions here. That's the core argument of the project.
 
 ![Cost curve across thresholds](reports/cost_curve.png)
 
@@ -31,23 +31,23 @@ FP (reject a good applicant)    cost = MARGIN_RATE (0.05) x LIMIT_BAL
 TP / TN                          cost = 0
 ```
 
-`LIMIT_BAL` (credit line) stands in for exposure-at-default. `LGD`/`MARGIN_RATE` are illustrative assumptions (both flagged for swap-in with real portfolio figures), not fit from data — see [`src/cost.py`](src/cost.py). Because both costs scale by the same `LIMIT_BAL`, their ratio — and therefore the cost-minimizing threshold — is constant across every applicant regardless of loan size: `p* = MARGIN_RATE / (MARGIN_RATE + LGD) = 0.0667`. A single global threshold is exact here, not an approximation (Elkan, 2001).
+`LIMIT_BAL` (credit line) stands in for exposure at default. `LGD` and `MARGIN_RATE` are illustrative assumptions, not fit from data, flagged in [`src/cost.py`](src/cost.py) for swap-in with real portfolio figures. Both costs scale by the same `LIMIT_BAL`, so their ratio, and the cost-minimizing threshold, stays constant across every applicant regardless of loan size: `p* = MARGIN_RATE / (MARGIN_RATE + LGD) = 0.0667`. A single global threshold is exact here, not an approximation (Elkan, 2001).
 
 ## Explainability
 
 ![SHAP global feature importance](reports/shap_summary.png)
 
-`PAY_0` (most recent month's repayment status) dominates by a wide margin, followed by the other recent `PAY_*` months and `LIMIT_BAL` — all in the expected direction, and consistent with the raw correlation ranking found in the EDA stage. Individual waterfall explanations for a high-risk and a low-risk applicant are in [`notebooks/03_explainability_fairness.ipynb`](notebooks/03_explainability_fairness.ipynb).
+`PAY_0`, the most recent month's repayment status, dominates by a wide margin. The other recent `PAY_*` months and `LIMIT_BAL` follow, all in the expected direction and consistent with the raw correlation ranking from the EDA stage. Individual waterfall explanations for a high-risk and low-risk applicant are in [`notebooks/03_explainability_fairness.ipynb`](notebooks/03_explainability_fairness.ipynb).
 
 ## Fairness audit
 
-Sensitive attribute: `SEX` (the only unambiguous demographic field in this dataset). Evaluated at the actual deployed decision rule (cost-optimal threshold), not some other arbitrary cutoff.
+Sensitive attribute: `SEX`, the only unambiguous demographic field in this dataset. Evaluated at the actual deployed decision rule (cost-optimal threshold), not some other cutoff.
 
 ![Approval rate by sex](reports/fairness_approval_rate.png)
 
-**Honest finding:** male applicants are approved less often (13.9% vs 16.3%) and false-flagged as defaulters more often than female applicants — demographic parity difference ~0.024, equalized odds difference ~0.025. This traces back to a real ~3-point gap in true default rates by sex already visible in the raw data; the model reproduces rather than invents it. That doesn't make it a non-issue: a real deployment would need to weigh this against fair-lending regulation regardless of whether the gap is "explained" by the data.
+**Honest finding.** Male applicants get approved less often (13.9% vs 16.3%) and get flagged as defaulters incorrectly more often than female applicants. Demographic parity difference: ~0.024. Equalized odds difference: ~0.025. This traces back to a real ~3-point gap in true default rates by sex already in the raw data. The model reproduces that gap, it doesn't invent it. That doesn't make it a non-issue. A real deployment would need to weigh this against fair-lending regulation regardless of whether the gap is "explained" by the data.
 
-I also tried the obvious fix — Fairlearn's `ThresholdOptimizer` with an equalized-odds constraint — and it's reported here **because it didn't work**, not despite that: it more than doubled expected cost (NT$38M → NT$88M) without reliably improving the fairness gap, because its default objective (accuracy) has no idea about this project's cost matrix. Bolting on a fairness postprocessor without integrating the business objective can make both cost and fairness worse simultaneously. Full writeup, including why, in the notebook.
+I also tried the obvious fix: Fairlearn's `ThresholdOptimizer` with an equalized-odds constraint. It's reported here because it didn't work. It more than doubled expected cost (NT$38M to NT$88M) without reliably improving the fairness gap, because its default objective (accuracy) has no idea about this project's cost matrix. Bolting on a fairness postprocessor without integrating the business objective can make both cost and fairness worse at once. Full writeup in the notebook.
 
 ## Architecture
 
@@ -66,11 +66,11 @@ flowchart TD
     K -->|drift over threshold| D
 ```
 
-MLflow is the system of record for experiment tracking and model versioning; the API loads a static exported `joblib` artifact rather than depending on a reachable MLflow server at inference time — a deliberate separation between the training-time tracking system and the serving path.
+MLflow tracks experiments and versions models. The API loads a static exported `joblib` artifact instead of depending on a reachable MLflow server at inference time. That's a deliberate split between the training-time tracking system and the serving path.
 
 ## Drift monitoring
 
-[`notebooks/04_drift_monitoring.ipynb`](notebooks/04_drift_monitoring.ipynb) runs Evidently's `DataDriftPreset` two ways: reference (train) vs. an untouched test slice (clean baseline, no drift — sanity check), and reference vs. a synthetically shifted slice (`LIMIT_BAL` x1.6, `AGE` +12, simulating a portfolio mix-shift) which Evidently correctly isolates to exactly those two columns. Retrain-trigger policy — aggregate drifted-column share > 50%, **or** any top-SHAP feature individually over the drift threshold — is documented in the notebook, not wired to a live automated pipeline (no live traffic source in a portfolio project).
+[`notebooks/04_drift_monitoring.ipynb`](notebooks/04_drift_monitoring.ipynb) runs Evidently's `DataDriftPreset` two ways: reference (train) vs. an untouched test slice, and reference vs. a synthetically shifted slice (`LIMIT_BAL` x1.6, `AGE` +12, simulating a portfolio mix shift). The clean slice shows no drift, a sanity check. Evidently correctly isolates the synthetic shift to exactly those two columns. Retrain trigger: aggregate drifted-column share over 50%, or any top-SHAP feature individually over the drift threshold. Documented in the notebook, not wired to a live pipeline since there's no live traffic source in a portfolio project.
 
 Reports: [`reports/drift_report_test_vs_train.html`](reports/drift_report_test_vs_train.html), [`reports/drift_report_synthetic_shift.html`](reports/drift_report_synthetic_shift.html).
 
@@ -98,7 +98,7 @@ docker build -f docker/Dockerfile -t themis-api .
 docker run -p 8000:8000 themis-api
 ```
 
-> The API itself is verified working (health check, predictions, input validation all tested against a live `uvicorn` process). The Docker build was written and reviewed but not verified end-to-end in a container due to a local Docker Desktop environment issue on the dev machine unrelated to this project — worth a smoke test (`docker build` + `docker run` + `curl /health`) before relying on it.
+> The API is verified working: health check, predictions, and input validation all tested against a live `uvicorn` process. The Docker build was written and reviewed but not verified end-to-end in a container, due to a local Docker Desktop issue on the dev machine unrelated to this project. Worth a smoke test (`docker build` + `docker run` + `curl /health`) before relying on it.
 
 Example request:
 
@@ -129,7 +129,7 @@ docker/           Dockerfile for the API
 
 ## Assumptions flagged for review
 
-- `LGD=0.70`, `MARGIN_RATE=0.05` in [`src/cost.py`](src/cost.py) are illustrative, not fit from a real portfolio — two lines to change for a different cost ratio.
-- NT$→USD conversion (1/31) used only for the "savings per 1000 loans" framing; the dataset is a 2005 Taiwanese card issuer, so treat as illustrative.
+- `LGD=0.70`, `MARGIN_RATE=0.05` in [`src/cost.py`](src/cost.py) are illustrative, not fit from a real portfolio. Two lines to change for a different cost ratio.
+- NT$ to USD conversion (1/31) used only for the "savings per 1000 loans" framing. The dataset is a 2005 Taiwanese card issuer, so treat as illustrative.
 - `SEX` used as the sole fairness-audit attribute since it's the only unambiguous demographic field present.
-- Cost-aware fairness mitigation (a threshold search that jointly minimizes cost subject to an equalized-odds bound) is documented as follow-up work, not implemented — the naive `ThresholdOptimizer` attempt is reported as a negative result instead.
+- Cost-aware fairness mitigation (a threshold search that jointly minimizes cost subject to an equalized-odds bound) is documented as follow-up work, not implemented. The naive `ThresholdOptimizer` attempt is reported as a negative result instead.
