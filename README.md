@@ -1,6 +1,6 @@
 # Themis
 
-**A credit default model that optimizes for dollars, not accuracy.** Calibrated probabilities, an honest fairness audit, and a full MLOps wrapper (MLflow, FastAPI, Docker, drift monitoring).
+**A credit default model that cuts expected cost by ~59% versus a naive threshold, by optimizing for dollars instead of accuracy.** Calibrated probabilities, an honest fairness audit, and a full MLOps wrapper (MLflow, FastAPI, Docker, drift monitoring).
 
 ## The problem
 
@@ -31,7 +31,7 @@ FP (reject a good applicant)    cost = MARGIN_RATE (0.05) x LIMIT_BAL
 TP / TN                          cost = 0
 ```
 
-`LIMIT_BAL` (credit line) stands in for exposure at default. `LGD` and `MARGIN_RATE` are illustrative assumptions, not fit from data, flagged in [`src/cost.py`](src/cost.py) for swap-in with real portfolio figures. Both costs scale by the same `LIMIT_BAL`, so their ratio, and the cost-minimizing threshold, stays constant across every applicant regardless of loan size: `p* = MARGIN_RATE / (MARGIN_RATE + LGD) = 0.0667`. A single global threshold is exact here, not an approximation (Elkan, 2001).
+`LIMIT_BAL` (credit line) stands in for exposure at default. `LGD` is loss given default: the fraction of the credit line the bank actually loses when someone defaults, after collections. `MARGIN_RATE` is the bank's annual profit margin on a good account. Both are illustrative assumptions, not fit from data, flagged in [`src/cost.py`](src/cost.py) for swap-in with real portfolio figures. Both costs scale by the same `LIMIT_BAL`, so their ratio, and the cost-minimizing threshold, stays constant across every applicant regardless of loan size: `p* = MARGIN_RATE / (MARGIN_RATE + LGD) = 0.0667`. A single global threshold is exact here, not an approximation (a known result from cost-sensitive decision theory, Elkan 2001).
 
 ## Explainability
 
