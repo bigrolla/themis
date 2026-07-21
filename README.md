@@ -98,7 +98,7 @@ docker build -f docker/Dockerfile -t themis-api .
 docker run -p 8000:8000 themis-api
 ```
 
-> The API is verified working: health check, predictions, and input validation all tested against a live `uvicorn` process. The Docker build was written and reviewed but not verified end-to-end in a container, due to a local Docker Desktop issue on the dev machine unrelated to this project. Worth a smoke test (`docker build` + `docker run` + `curl /health`) before relying on it.
+> The API and the Docker image are both verified working end to end: `docker build`, `docker run`, `/health` returning `{"status":"ok","model_loaded":true}`, and `/predict` returning a real scored decision, all confirmed in a live container. Input validation is also tested against a live `uvicorn` process.
 
 Example request:
 
