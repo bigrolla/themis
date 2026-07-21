@@ -12,7 +12,6 @@ mlflow.db
 data/raw/*
 !data/raw/.gitkeep
 
-# regenerable via notebooks/02_model_and_cost_eval.ipynb or src/train.py
-models/*.joblib
-models/model_metadata.json
+# model artifacts ARE committed (small, ~2MB) — the Docker image needs them
+# in the build context since Render builds from the GitHub repo, not local disk
 data/processed/test_split.csv

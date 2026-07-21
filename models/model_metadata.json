@@ -1,0 +1,15 @@
+{
+  "registered_model_name": "themis-default-model",
+  "version": 1,
+  "alias": "production",
+  "metrics": {
+    "roc_auc": 0.7731852378999431,
+    "pr_auc": 0.5534837645327518,
+    "brier": 0.1360440767417515,
+    "accuracy_at_0.5": 0.8164525279492741,
+    "accuracy_at_optimal": 0.35040881027865844,
+    "cost_at_0.5": 91908500.0,
+    "cost_at_optimal": 37905500.0,
+    "optimal_threshold": 0.065
+  }
+}
